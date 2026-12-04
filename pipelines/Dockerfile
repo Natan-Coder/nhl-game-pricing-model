@@ -10,9 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # Copy & Install crontab
-COPY crontab /etc/cron.d/nhl-pipeline
-RUN chmod 0644 /etc/cron.d/nhl-pipeline && \
-    crontab /etc/cron.d/nhl-pipeline && \
+COPY crontab /tmp/nhl-pipeline
+RUN sed -i 's/\r$//' /tmp/nhl-pipeline && \
+    crontab /tmp/nhl-pipeline && \
     mkdir -p /var/log
 
 # Start cron in foreground

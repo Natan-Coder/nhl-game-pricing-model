@@ -1,0 +1,2 @@
+pipelines/crontab text eol=lf
+pipelines/Dockerfile text eol=lf

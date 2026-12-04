@@ -1,1 +1,3 @@
-0 10 * * * echo "$(date): Starting pipeline" >> /var/log/cron.log && python -m run_all >> /proc/1/fd/1 2>&1
+PYTHONPATH=/project
+
+0 10 * * * echo "$(date): Starting pipeline" >> /var/log/cron.log && cd /project && /usr/local/bin/python -m pipelines.run_all >> /proc/1/fd/1 2>&1
