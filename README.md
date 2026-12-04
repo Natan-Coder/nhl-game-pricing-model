@@ -52,7 +52,7 @@ graph TB
         U -.->|Read| J
         U -.->|Read| P
         V[Docker Compose<br/>Orchestration] -.->|Manage| B
-        V -.->|Manage| W[Kotlin API<br/>REST Interface]
+        V -.->|Manage| W[Java API<br/>REST Interface]
         V -.->|Manage| X[Cron Scheduler<br/>10 AM ET Daily]
     end
 ```
@@ -79,7 +79,7 @@ graph TB
 
 ### Infrastructure
 - **Docker & Docker Compose** - Containerized deployment
-- **Kotlin + Spring Boot** - REST API for data access (Gradle build)
+- **Java + Spring Boot** - REST API for data access (Gradle build)
 - **Flyway** - Database schema versioning and migrations
 - **Cron** - Automated daily pipeline execution (10 AM ET)
 
@@ -226,12 +226,23 @@ docker logs nhl_betting_automation -f
 - [x] Paper trading bet tracking
 - [x] Docker containerization with cron automation
 
-### ✅ Phase 2: Advanced Features (Complete)
-- [x] Goalie GAA adjustments
-- [x] Rest days feature engineering
-- [x] Totals (over/under) pricing model
-- [x] Spread (puckline) support
+### 🔄 Phase 2: Market Expansion & Stabilization (In Progress)
+Details and verified findings: [`docs/PHASE2.md`](docs/PHASE2.md)
+
+Done:
+- [x] Goalie GAA and rest-days experiment (built, then rejected: it calibrated worse than Elo-only)
 - [x] Multi-book edge comparison
+- [x] Pipeline runner (`run_all.py`, 12 steps) and Docker cron schedule (fixed Nov 2026; first unattended run being verified)
+- [x] Crude spread and totals pricing (Poisson, uncalibrated)
+
+Pending:
+- [ ] Spread (puck line, +/-1.5) pricing with team-specific goal rates, backtest and calibration (current feature)
+- [ ] Market-aware calibration loading (it currently selects any active row)
+- [ ] Unify the two totals pricing paths and add totals to the pipeline
+- [ ] Materialized view refreshes (1 of 3 views refreshed today)
+- [ ] Dashboard (Spring Boot API exists with 3 endpoints; `/slates` has a SQL bug)
+- [ ] Automated tests and data validation (none yet) and migration cleanup
+- [ ] Filter non-NHL games out of results and Elo
 
 ### 🔄 Phase 3: Model Refinement (In Progress)
 - [x] Historical backtesting framework
@@ -257,8 +268,8 @@ docker logs nhl_betting_automation -f
 
 ```
 nhl-analytics-pipeline/
-├── backend-api/              # Kotlin Spring Boot REST API
-│   ├── src/main/kotlin/     # API controllers and services
+├── backend-api/              # Java Spring Boot REST API
+│   ├── src/main/java/       # API controllers and services
 │   └── src/main/resources/  # Application configs
 ├── infra/
 │   ├── db/migrations/       # Flyway SQL migrations (V1-V42)
