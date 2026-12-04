@@ -40,8 +40,9 @@ SEASON_DATES = {
     2021: (date(2021, 10, 12), date(2022, 6, 26)),  # 2021-22
     2022: (date(2022, 10, 7), date(2023, 6, 13)),   # 2022-23
     2023: (date(2023, 10, 10), date(2024, 6, 24)),  # 2023-24
-    2024: (date(2024, 10, 8), date(2025, 6, 30)),   # 2024-25
-    2025: (date(2025, 10, 7), date(2026, 6, 29)),   # 2025-26 (in progress)
+    2024: (date(2024, 10, 4), date(2025, 6, 30)),   # 2024-25
+    2025: (date(2025, 10, 7), date(2026, 6, 29)),   # 2025-26
+    2026: (date(2026, 9, 29), date(2027, 6, 30)),   # 2026-27 (in progress)
 }
 
 SQL_UPSERT_RESULTS = """
@@ -146,7 +147,7 @@ def fetch_season(start_date: date, end_date: date, season_name: str) -> List[Tup
     if end_date > date.today():
         end_date = date.today()
 
-    results = []
+    results = {}
     current_date = start_date
     days_fetched = 0
     total_days = (end_date - start_date).days + 1
@@ -165,7 +166,7 @@ def fetch_season(start_date: date, end_date: date, season_name: str) -> List[Tup
         for g in games:
             row = extract_result_row(g)
             if row:
-                results.append(row)
+                results[row[0]] = row
 
         current_date += timedelta(days=1)
 
@@ -173,7 +174,7 @@ def fetch_season(start_date: date, end_date: date, season_name: str) -> List[Tup
         time.sleep(0.1)  # 100ms between requests
 
     log.info(f"Fetched {len(results)} completed games from {season_name}")
-    return results
+    return list(results.values())
 
 
 def load_seasons(start_year: int, end_year: int, dry_run: bool = False) -> dict:
