@@ -64,7 +64,12 @@ def parse_injuries_table(html_content: str) -> list[dict]:
         
         # Find cells by data-stat attribute
         player_cell = row.find(attrs={'data-stat': 'player'})
-        player_name = player_cell.find('a').text if player_cell else None
+        link = player_cell.find('a') if player_cell else None     # None if either is missing
+        if link is None or not link.get('href'):
+            log.warning(f"Skipping row with no player link: {row.get_text(' ', strip=True)[:80]}")
+            continue
+        player_name = link.text
+        player_ref = link.get('href').rsplit('/', 1)[-1].removesuffix('.html')
         team_cell = row.find(attrs={'data-stat': 'team_name'})
         team_full_name = team_cell.find('a').text if team_cell else None
         team_abbr = TEAM_TO_ABBR.get(team_full_name, "UNK")  # Map to abbreviation!
@@ -78,6 +83,7 @@ def parse_injuries_table(html_content: str) -> list[dict]:
         
         injury = {
             'player_name': player_name,
+            'player_ref': player_ref,
             'team': team_abbr,
             'date_injured': date_injured,
             'injury_type': injury_type,
@@ -97,6 +103,7 @@ def insert_new_injury(conn, injury):
         cur.execute("""
             INSERT INTO player_injuries (
                 player_name,
+                player_ref,
                 team_abbr,
                 date_injured,
                 injury_type,
@@ -105,11 +112,12 @@ def insert_new_injury(conn, injury):
                 first_seen_at,
                 last_seen_at
             ) VALUES (
-                %s, %s, %s, %s, %s, TRUE, NOW(), NOW()
+                %s, %s, %s, %s, %s, %s, TRUE, NOW(), NOW()
             )
             
         """, (
             injury['player_name'],
+            injury['player_ref'],
             injury['team'],
             injury['date_injured'],
             injury['injury_type'],
@@ -117,7 +125,7 @@ def insert_new_injury(conn, injury):
         ))
         
         
-def update_still_injured(conn, player_name: str):
+def update_still_injured(conn, player_ref: str):
     """
     Update still injured players table
     """
@@ -125,11 +133,11 @@ def update_still_injured(conn, player_name: str):
         cur.execute("""
             UPDATE player_injuries
             SET last_seen_at = NOW()
-            WHERE player_name = %s AND is_current = TRUE
-        """, (player_name,))
+            WHERE player_ref = %s AND is_current = TRUE
+        """, (player_ref,))
     
 
-def mark_returned(conn, player_name: str):
+def mark_returned(conn, player_ref: str):
     """
     Update injured players table as player returned
     """
@@ -137,8 +145,8 @@ def mark_returned(conn, player_name: str):
         cur.execute("""
             UPDATE player_injuries
             SET is_current = FALSE, returned_at = NOW()
-            WHERE player_name = %s AND is_current = TRUE
-        """, (player_name,))
+            WHERE player_ref = %s AND is_current = TRUE
+        """, (player_ref,))
         
         
 def get_db_current_injuries(conn):
@@ -147,7 +155,7 @@ def get_db_current_injuries(conn):
     """
     with conn.cursor() as cur:
         cur.execute("""
-            SELECT player_name, team_abbr, date_injured, injury_type, injury_note
+            SELECT player_name, player_ref, team_abbr, date_injured, injury_type, injury_note
             FROM player_injuries
             WHERE is_current = TRUE
         """)
@@ -155,12 +163,13 @@ def get_db_current_injuries(conn):
         
         injuries = {}
         for row in rows:
-            player_name = row[0]  # First column from SELECT
-            injuries[player_name] = {
-                'team_abbr': row[1],
-                'date_injured': row[2],
-                'injury_type': row[3],
-                'injury_note': row[4]
+            player_ref = row[1]  # Second column from SELECT
+            injuries[player_ref] = {
+                'player_name': row[0],
+                'team_abbr': row[2],
+                'date_injured': row[3],
+                'injury_type': row[4],
+                'injury_note': row[5]
                 }
     return injuries
 
@@ -174,7 +183,7 @@ def main():
     
     injuries = fetch_current_injuries()
     
-    scraped_players = {inj['player_name'] for inj in injuries}
+    scraped = {inj['player_ref']: inj for inj in injuries}
     log.info(f"Scraped {len(injuries)} current injuries")
     
     with psycopg.connect(
@@ -186,41 +195,43 @@ def main():
     ) as conn:
         
         # Get current injuries from database
+
         db_current = get_db_current_injuries(conn)
-        db_players = set(db_current.keys())
-        log.info(f"Found {len(db_players)} current injuries in database")
-        
-        # Detect changes by comparing sets
-        new_players = scraped_players - db_players
-        still_injured = scraped_players & db_players
-        returned_players = db_players - scraped_players
-        
-        log.info(f"Detected {len(new_players)} new injuries")
-        log.info(f"Detected {len(still_injured)} players still injured")
-        log.info(f"Detected {len(returned_players)} players returned to play")
-        
-        # Apply updates - handle new injuries
-        for injury in injuries:
-            if injury['player_name'] in new_players:
+
+        log.info(f"Found {len(db_current)} current injuries in database")
+
+        # Detect changes by using player_ref to compare
+        new_refs = scraped.keys() - db_current.keys()
+        still_refs = scraped.keys() & db_current.keys()
+        returned_refs = db_current.keys() - scraped.keys()
+
+
+        log.info(f"Detected {len(new_refs)} new injuries")     # same for still_refs / returned_refs
+        log.info(f"Detected {len(still_refs)} still injured")
+        log.info(f"Detected {len(returned_refs)} returned from injuries")
+
+        # NEW
+        for injury in scraped.values():
+            if injury['player_ref'] in new_refs:
                 log.info(f"  NEW: {injury['player_name']} ({injury['team']}) - {injury['injury_type']}")
                 insert_new_injury(conn, injury)
-                
-        # Update players still injured
-        for player_name in still_injured:
-            log.info(f"  STILL INJURED: {player_name}")
-            update_still_injured(conn, player_name)
-            
-        # Mark players as returned
-        for player_name in returned_players:
-            log.info(f"  RETURNED: {player_name}")
-            mark_returned(conn, player_name)
-            
+
+        # STILL
+        for player_ref in still_refs:
+            log.info(f"  STILL INJURED: {scraped[player_ref]['player_name']}")
+            update_still_injured(conn, player_ref)
+
+        # RETURNED
+        for player_ref in returned_refs:
+            log.info(f"  RETURNED: {db_current[player_ref]['player_name']}")
+            mark_returned(conn, player_ref)
+
         # Commit all changes
         conn.commit()
         
     log.info("")
     log.info("=" * 80)
-    log.info(f"SUMMARY: {len(new_players)} new, {len(still_injured)} ongoing, {len(returned_players)} returned")
+    log.info(f"SUMMARY: {len(new_refs)} new, {len(still_refs)} ongoing, {len(returned_refs)} returned")
     log.info("=" * 80)
     
     
