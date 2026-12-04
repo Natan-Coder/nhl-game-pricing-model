@@ -52,6 +52,8 @@ STEP_NAMES = {
     "select_bets": 11,
 }
 
+NON_FATAL_STEPS = {"injuries"}
+
 # -------- logging --------
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s [%(levelname)s] %(name)s: %(message)s',
@@ -122,7 +124,9 @@ def run_pipeline(
             succeeded += 1
         else:
             failed += 1
-            if fail_fast:
+            if name in NON_FATAL_STEPS:
+                log.warning(f"Step '{name}' failed but is non-fatal; continuing")
+            elif fail_fast:
                 log.error("Stopping pipeline due to failure (fail-fast mode)")
                 break
                 
